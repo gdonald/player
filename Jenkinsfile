@@ -1,5 +1,5 @@
 // Runs in the home lab's Jenkins. test.sh runs in a pod with the CI image and
-// Postgres 17 as a second container, pinned to praxis, which holds the build
+// Postgres 17 as a second container, pinned to bajor, which holds the build
 // cache under /home/k8s/player-ci-cache. When this passes, Jenkins reports the
 // continuous-integration/jenkins/branch status, which starts the GitHub
 // workflow.
@@ -9,7 +9,7 @@ def ciPod = '''
   kind: Pod
   spec:
     nodeSelector:
-      kubernetes.io/hostname: praxis
+      kubernetes.io/hostname: bajor
     imagePullSecrets:
       - name: harbor-player
     containers:
