@@ -1,4 +1,4 @@
-use js_sys::Uint8Array;
+use js_sys::{Array, Object, Reflect, Uint8Array, WebAssembly};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use player_core::equalizer::{self, BANDS, FilterKind, PEAKING_Q, Settings};
@@ -8,7 +8,8 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
     AnalyserNode, AudioBuffer, AudioBufferSourceNode, AudioContext, AudioNode,
-    AudioScheduledSourceNode, BiquadFilterNode, BiquadFilterType, GainNode,
+    AudioScheduledSourceNode, AudioWorkletNode, AudioWorkletNodeOptions, BiquadFilterNode,
+    BiquadFilterType, ChannelCountMode, GainNode,
 };
 
 use crate::api::{self, ApiError};
@@ -17,6 +18,11 @@ use crate::api::{self, ApiError};
 /// lowest analyzer bars apart.
 const FFT_SIZE: u32 = 4096;
 const SMOOTHING: f64 = 0.6;
+
+const SHIFTER_SCRIPT: &str = "/pitch-worklet.js";
+const SHIFTER_MODULE: &str = "/pitch.wasm";
+const SHIFTER_PROCESSOR: &str = "pitch-shifter";
+const SHIFTER_CHANNELS: u32 = 2;
 
 /// What the player is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,12 +47,14 @@ pub struct Ended {
     count: u64,
 }
 
-/// Decoded songs play into the volume, the volume feeds the preamp, the
-/// preamp feeds the filters in band order, the last filter feeds the
-/// analyser, and the analyser feeds the speakers.
+/// Decoded songs play into the volume, the volume feeds the pitch shifter
+/// once it has loaded and the preamp until then, the shifter feeds the
+/// preamp, the preamp feeds the filters in band order, the last filter feeds
+/// the analyser, and the analyser feeds the speakers.
 struct Graph {
     context: AudioContext,
     volume: GainNode,
+    shifter: Option<AudioWorkletNode>,
     preamp: GainNode,
     filters: Vec<BiquadFilterNode>,
     analyser: AnalyserNode,
@@ -96,6 +104,7 @@ impl Graph {
         Ok(Graph {
             context,
             volume,
+            shifter: None,
             preamp,
             filters,
             analyser,
@@ -110,6 +119,32 @@ impl Graph {
 
         for (filter, gain) in self.filters.iter().zip(settings.applied()) {
             filter.gain().set_value(gain);
+        }
+    }
+
+    /// Puts the pitch shifter between the volume and the preamp.
+    fn insert(&mut self, shifter: AudioWorkletNode) {
+        self.volume.disconnect().expect("the volume disconnects");
+        self.volume
+            .connect_with_audio_node(&shifter)
+            .expect("the volume connects to the pitch shifter");
+        shifter
+            .connect_with_audio_node(&self.preamp)
+            .expect("the pitch shifter connects to the preamp");
+
+        self.shifter = Some(shifter);
+    }
+
+    /// Tells the pitch shifter the speed the songs play at, so it moves
+    /// their pitch back by as much.
+    fn correct_pitch(&self, speed: f64) {
+        if let Some(shifter) = &self.shifter {
+            shifter
+                .parameters()
+                .expect("a worklet node has parameters")
+                .get("speed")
+                .expect("the pitch shifter has a speed parameter")
+                .set_value(rate(speed));
         }
     }
 
@@ -270,6 +305,7 @@ impl Inner {
         let duration = self.duration();
         let now = self.now();
         self.speed = speed;
+        self.graph.correct_pitch(speed);
 
         if let Some(sounding) = self.sounding.as_mut() {
             sounding.source.playback_rate().set_value(rate(speed));
@@ -436,6 +472,27 @@ fn rate(speed: f64) -> f32 {
     speed as f32
 }
 
+/// Loads the pitch shifter's worklet script and module and makes its node.
+async fn pitch_shifter(context: AudioContext) -> Result<AudioWorkletNode, JsValue> {
+    JsFuture::from(context.audio_worklet()?.add_module(SHIFTER_SCRIPT)?).await?;
+
+    let bytes = api::bytes(SHIFTER_MODULE)
+        .await
+        .map_err(|error| JsValue::from_str(&format!("{error:?}")))?;
+    let module = JsFuture::from(WebAssembly::compile(&Uint8Array::from(bytes.as_slice()))).await?;
+
+    let processor_options = Object::new();
+    Reflect::set(&processor_options, &"module".into(), &module)?;
+
+    let options = AudioWorkletNodeOptions::new();
+    options.set_processor_options(Some(&processor_options));
+    options.set_channel_count(SHIFTER_CHANNELS);
+    options.set_channel_count_mode(ChannelCountMode::Explicit);
+    options.set_output_channel_count(&Array::of1(&SHIFTER_CHANNELS.into()));
+
+    AudioWorkletNode::new_with_options(&context, SHIFTER_PROCESSOR, &options)
+}
+
 /// Fetches and decodes a song. The browser trims the encoder delay and
 /// padding that LAME records, so decoded songs join without silence.
 async fn load(context: AudioContext, mp3_id: i64) -> Result<Loaded, ApiError> {
@@ -508,10 +565,29 @@ impl Engine {
         self.inner.with_value(Option::is_some)
     }
 
-    /// Applies the equalizer settings, and resumes the audio
-    /// context on clicks and key presses. The engine lasts as long as the
-    /// page, so the listeners stay.
+    /// Applies the equalizer settings, loads the pitch shifter, and resumes
+    /// the audio context on clicks and key presses. The engine lasts as long
+    /// as the page, so the listeners stay. Without the pitch shifter, a
+    /// change of speed also changes the pitch.
     pub fn run(self) {
+        self.with_inner(|inner| {
+            let context = inner.graph.context.clone();
+
+            spawn_local(async move {
+                match pitch_shifter(context).await {
+                    Ok(shifter) => {
+                        self.with_inner(|inner| {
+                            inner.graph.insert(shifter);
+                            inner.graph.correct_pitch(inner.speed);
+                        });
+                    }
+                    Err(error) => {
+                        leptos::logging::error!("pitch correction is unavailable: {error:?}");
+                    }
+                }
+            });
+        });
+
         Effect::new(move |_| {
             let current = self.settings.get();
             self.with_inner(|inner| inner.graph.apply(&current));

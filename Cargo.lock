@@ -1897,6 +1897,10 @@ name = "player-core"
 version = "0.1.0"
 
 [[package]]
+name = "player-pitch"
+version = "0.1.0"
+
+[[package]]
 name = "player-server"
 version = "0.1.0"
 dependencies = [

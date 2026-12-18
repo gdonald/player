@@ -28,12 +28,17 @@ web-sys = { version = "0.3", features = [
     "AudioDestinationNode",
     "AudioNode",
     "AudioParam",
+    "AudioParamMap",
     "AudioScheduledSourceNode",
+    "AudioWorklet",
+    "AudioWorkletNode",
+    "AudioWorkletNodeOptions",
     "BaseAudioContext",
     "BiquadFilterNode",
     "BiquadFilterType",
     "CanvasGradient",
     "CanvasRenderingContext2d",
+    "ChannelCountMode",
     "CssStyleDeclaration",
     "DataTransfer",
     "DragEvent",
@@ -52,6 +57,7 @@ web-sys = { version = "0.3", features = [
     "Navigator",
     "Storage",
     "Window",
+    "Worklet",
 ] }
 
 [features]

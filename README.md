@@ -46,7 +46,9 @@ Each theme is one stylesheet in `crates/client/themes/`. To add one, copy `theme
 
 ## Playback speed
 
-The slider at the right of the transport buttons sets the playback speed from 0.5x to 2x, and the button beside it shows the speed and returns it to 1.00x. Pitch changes with the speed. The speed is saved with your other player settings.
+The slider at the right of the transport buttons sets the playback speed from 0.5x to 2x, and the button beside it shows the speed and returns it to 1.00x. The speed is saved with your other player settings.
+
+The pitch stays where it was at every speed. A phase-vocoder pitch shifter in `crates/pitch`, built to `pitch.wasm` by a Trunk hook (`scripts/build-pitch.sh`), runs in an audio worklet and moves the pitch back by as much as the speed moved it. It delays all audio by 1792 samples, about 40 ms at 44.1 kHz. Browsers run audio worklets only on pages served over HTTPS or from localhost. Elsewhere, or when `pitch.wasm` fails to load, the player logs the failure and a change of speed also changes the pitch.
 
 ## Tests
 

@@ -5,3 +5,7 @@ target = "index.html"
 addresses = ["127.0.0.1"]
 port = 9000
 
+
+[[hooks]]
+stage = "post_build"
+command = "../../scripts/build-pitch.sh"
