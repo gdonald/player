@@ -2,7 +2,7 @@ use leptos::ev::{Event, KeyboardEvent, MouseEvent, WheelEvent};
 use leptos::html;
 use leptos::prelude::*;
 use player_core::playback;
-use player_core::settings::VOLUME;
+use player_core::settings::{SPEED, VOLUME};
 use player_core::wheel;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
@@ -24,6 +24,7 @@ const MARQUEE_MOVING_SHARE: f64 = 0.7;
 const POSITION_FRAME: std::time::Duration = std::time::Duration::from_millis(50);
 const NOTHING_PLAYING: &str = "Nothing playing";
 const VOLUME_WHEEL_STEP: f64 = 0.05;
+const SPEED_STEP: f64 = 0.05;
 
 /// `navigator.mediaSession`, when the browser has it.
 fn media_session() -> Option<MediaSession> {
@@ -74,6 +75,15 @@ pub fn Player() -> impl IntoView {
         settings::set(ctx, VOLUME, level.to_string());
     };
 
+    let speed = RwSignal::new(playback::parse_speed(Some(&settings::get(ctx, SPEED))));
+
+    let set_speed = move |rate: f64| {
+        let rate = rate.clamp(playback::MIN_SPEED, playback::MAX_SPEED);
+
+        speed.set(rate);
+        settings::set(ctx, SPEED, rate.to_string());
+    };
+
     let has_track = move || ctx.current.with(Option::is_some);
     let has_queue = move || ctx.queue.with(|queue| !queue.is_empty());
 
@@ -111,6 +121,8 @@ pub fn Player() -> impl IntoView {
         #[allow(clippy::cast_possible_truncation, reason = "a volume between 0 and 1")]
         engine.set_volume(level as f32);
     });
+
+    Effect::new(move |_| engine.set_speed(speed.get()));
 
     // The engine knows the position at any moment, so the seek bar and the
     // clock read it at the frame rate.
@@ -413,6 +425,40 @@ pub fn Player() -> impl IntoView {
                     >
                         <i class="bi-skip-end-fill"></i>
                     </button>
+                    <div class="player-speed">
+                        <button
+                            type="button"
+                            class="winamp-button player-speed-reset"
+                            id="player-speed-reset"
+                            aria-label="Normal speed"
+                            title="Normal speed"
+                            on:click=move |_: MouseEvent| set_speed(playback::DEFAULT_SPEED)
+                        >
+                            {move || playback::format_speed(speed.get())}
+                        </button>
+                        <input
+                            type="range"
+                            class="winamp-seek player-speed-slider"
+                            id="player-speed"
+                            aria-label="Speed"
+                            min=playback::MIN_SPEED.to_string()
+                            max=playback::MAX_SPEED.to_string()
+                            step=SPEED_STEP.to_string()
+                            prop:value=move || speed.get().to_string()
+                            style=move || progress_style(playback::speed_percent(speed.get()))
+                            on:input=move |event| set_speed(range_value(&event))
+                            on:wheel=move |event: WheelEvent| {
+                                event.prevent_default();
+                                set_speed(wheel::step_value(
+                                    speed.get_untracked(),
+                                    event.delta_y(),
+                                    SPEED_STEP,
+                                    playback::MIN_SPEED,
+                                    playback::MAX_SPEED,
+                                ));
+                            }
+                        />
+                    </div>
                 </div>
             </div>
         </div>

@@ -11,12 +11,13 @@ pub const VISUALIZER_OPEN: &str = "visualizer_open";
 pub const PLAYLIST_OPEN: &str = "playlist_open";
 pub const THEME: &str = "theme";
 pub const VOLUME: &str = "volume";
+pub const SPEED: &str = "speed";
 pub const LOOP_MODE: &str = "loop_mode";
 pub const RESUME: &str = "resume";
 pub const SEARCH: &str = "search";
 pub const LIST_MODE: &str = "list_mode";
 
-pub const ALL: [&str; 11] = [
+pub const ALL: [&str; 12] = [
     EQUALIZER,
     EQUALIZER_PRESETS,
     EQUALIZER_OPEN,
@@ -24,6 +25,7 @@ pub const ALL: [&str; 11] = [
     PLAYLIST_OPEN,
     THEME,
     VOLUME,
+    SPEED,
     LOOP_MODE,
     RESUME,
     SEARCH,
@@ -56,6 +58,7 @@ pub fn normalize(name: &str, value: &str) -> Option<String> {
         VISUALIZER_OPEN | PLAYLIST_OPEN => flag(value, true),
         THEME => theme::find(Some(value)).name.to_string(),
         VOLUME => playback::parse_volume(Some(value)).to_string(),
+        SPEED => playback::parse_speed(Some(value)).to_string(),
         LOOP_MODE => Mode::parse(Some(value)).as_str().to_string(),
         RESUME => resume(value),
         SEARCH => value.to_string(),
@@ -147,6 +150,22 @@ mod tests {
             [
                 Some("0.25".to_string()),
                 Some("1".to_string()),
+                Some("1".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn speed_is_clamped_and_defaults_to_normal() {
+        assert_eq!(
+            [
+                normalize(SPEED, "1.5"),
+                normalize(SPEED, "9"),
+                default(SPEED)
+            ],
+            [
+                Some("1.5".to_string()),
+                Some("2".to_string()),
                 Some("1".to_string())
             ]
         );

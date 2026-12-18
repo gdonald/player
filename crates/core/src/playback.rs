@@ -2,6 +2,9 @@ const SECONDS_PER_MINUTE: u64 = 60;
 const SECONDS_PER_HOUR: u64 = 3600;
 
 pub const DEFAULT_VOLUME: f64 = 1.0;
+pub const DEFAULT_SPEED: f64 = 1.0;
+pub const MIN_SPEED: f64 = 0.5;
+pub const MAX_SPEED: f64 = 2.0;
 
 /// `m:ss` below an hour, `h:mm:ss` from an hour up. Unknown times show `0:00`.
 pub fn format_time(seconds: f64) -> String {
@@ -71,6 +74,25 @@ pub fn parse_volume(stored: Option<&str>) -> f64 {
         .and_then(|text| text.trim().parse::<f64>().ok())
         .filter(|volume| volume.is_finite())
         .map_or(DEFAULT_VOLUME, |volume| volume.clamp(0.0, 1.0))
+}
+
+/// A stored playback speed between half and double, or normal speed when
+/// missing or unreadable.
+pub fn parse_speed(stored: Option<&str>) -> f64 {
+    stored
+        .and_then(|text| text.trim().parse::<f64>().ok())
+        .filter(|speed| speed.is_finite())
+        .map_or(DEFAULT_SPEED, |speed| speed.clamp(MIN_SPEED, MAX_SPEED))
+}
+
+/// The speed readout: `1.25x`.
+pub fn format_speed(speed: f64) -> String {
+    format!("{speed:.2}x")
+}
+
+/// How far along the speed slider `speed` is, from 0 to 100.
+pub fn speed_percent(speed: f64) -> f64 {
+    percent(speed - MIN_SPEED, MAX_SPEED - MIN_SPEED)
 }
 
 /// The bootstrap-icons name for the volume button.
@@ -210,6 +232,33 @@ mod tests {
         assert!((parse_volume(None) - DEFAULT_VOLUME).abs() < f64::EPSILON);
         assert!((parse_volume(Some("loud")) - DEFAULT_VOLUME).abs() < f64::EPSILON);
         assert!((parse_volume(Some("NaN")) - DEFAULT_VOLUME).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn stored_speed_is_read_and_clamped_to_half_and_double() {
+        assert!((parse_speed(Some(" 1.25 ")) - 1.25).abs() < f64::EPSILON);
+        assert!((parse_speed(Some("5")) - MAX_SPEED).abs() < f64::EPSILON);
+        assert!((parse_speed(Some("0.1")) - MIN_SPEED).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn missing_or_unreadable_speed_is_normal_speed() {
+        assert!((parse_speed(None) - DEFAULT_SPEED).abs() < f64::EPSILON);
+        assert!((parse_speed(Some("fast")) - DEFAULT_SPEED).abs() < f64::EPSILON);
+        assert!((parse_speed(Some("inf")) - DEFAULT_SPEED).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn speed_shows_two_decimals_and_an_x() {
+        assert_eq!(format_speed(1.0), "1.00x");
+        assert_eq!(format_speed(0.75), "0.75x");
+    }
+
+    #[test]
+    fn speed_percent_runs_from_half_speed_to_double_speed() {
+        assert!(speed_percent(MIN_SPEED).abs() < f64::EPSILON);
+        assert!((speed_percent(1.25) - 50.0).abs() < f64::EPSILON);
+        assert!((speed_percent(MAX_SPEED) - 100.0).abs() < f64::EPSILON);
     }
 
     #[test]

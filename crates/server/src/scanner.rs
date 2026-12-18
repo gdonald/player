@@ -314,37 +314,23 @@ mod tests {
             .await
             .unwrap_err();
 
-        let output = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let writer_output = output.clone();
+        let log = tempfile::NamedTempFile::new().unwrap();
 
         let subscriber = tracing_subscriber::fmt()
             .with_ansi(false)
-            .with_writer(move || CapturedWriter(writer_output.clone()))
+            .with_writer(log.reopen().unwrap())
             .finish();
 
         tracing::subscriber::with_default(subscriber, || {
             skip_duplicate(Err(error), "/a.mp3").unwrap();
         });
 
-        let logged = String::from_utf8(output.lock().unwrap().clone()).unwrap();
+        let logged = std::fs::read_to_string(log.path()).unwrap();
 
         assert!(
             logged
                 .contains("skipping /a.mp3: same artist, album, title, and length as another file")
         );
-    }
-
-    struct CapturedWriter(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-
-    impl std::io::Write for CapturedWriter {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
     }
 
     #[test]

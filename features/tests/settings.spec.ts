@@ -12,6 +12,7 @@ async function expectDefaults(page: Page) {
   await expect(page.locator(".playlist-list")).toBeVisible();
   await expect(page.locator("#theme-select")).toHaveValue("default");
   await expect(page.locator("#player-volume")).toHaveValue("1");
+  await expect(page.locator("#player-speed")).toHaveValue("1");
   await expect(page.locator("#mode-play")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".list-modes button", { hasText: "Songs" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#search")).toHaveValue("");
@@ -33,6 +34,7 @@ test("a new user's defaults are not written to the database", async ({ page }) =
 
 test("malformed stored settings fall back to the defaults without an error", async ({ page }) => {
   await storeSetting("volume", "loud");
+  await storeSetting("speed", "fast");
   await storeSetting("loop_mode", "sideways");
   await storeSetting("list_mode", "grid");
   await storeSetting("equalizer_open", "maybe");

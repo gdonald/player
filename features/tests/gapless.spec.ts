@@ -57,17 +57,23 @@ test("the browser trims MP3 encoder delay and padding when decoding", async ({ p
   expect(await decodedLength(page, 100, 576, 1344)).toBe(100 * 1152 - 576 - 1344);
 });
 
-type Start = { when: number; offset: number; now: number; duration: number };
+type Start = { when: number; offset: number; now: number; duration: number; rate: number };
 
 /// Keeps every buffer source start: when it plays, how far in, the context
-/// time of the call, and the song's length.
+/// time of the call, the song's length, and the playback rate.
 async function recordStarts(page: Page) {
   await page.addInitScript(() => {
     const starts: Start[] = [];
     (window as unknown as { starts: Start[] }).starts = starts;
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (when = 0, offset = 0, ...rest: number[]) {
-      starts.push({ when, offset, now: this.context.currentTime, duration: this.buffer!.duration });
+      starts.push({
+        when,
+        offset,
+        now: this.context.currentTime,
+        duration: this.buffer!.duration,
+        rate: this.playbackRate.value,
+      });
       return start.call(this, when, offset, ...rest);
     };
   });
@@ -81,7 +87,7 @@ function starts(page: Page) {
 
 /// The context time a start's song ends.
 function endOf(start: Start) {
-  return start.when - start.offset + start.duration;
+  return start.when + (start.duration - start.offset) / start.rate;
 }
 
 async function enqueue(page: Page, title: string) {
@@ -114,6 +120,39 @@ test("the next song is scheduled to start on the last sample of the current one"
   expect(next.offset).toBe(0);
   expect(next.when).toBeCloseTo(endOf(current), 9);
   expect(next.when).toBeGreaterThan(next.now);
+});
+
+test("at a set speed the next song is scheduled to start on the last sample of the current one", async ({ page }) => {
+  await recordStarts(page);
+  await page.locator("#player-speed").fill("2");
+  await enqueue(page, "Encore");
+  await enqueue(page, "Opening Song");
+  await waitUntilPlaying(page);
+
+  await expect.poll(async () => (await starts(page)).length).toBe(2);
+  const [current, next] = await starts(page);
+
+  expect([current.rate, next.rate]).toEqual([2, 2]);
+  expect(next.when).toBeCloseTo(endOf(current), 9);
+});
+
+test("a speed change partway through a song schedules the next song for the new end", async ({ page }) => {
+  await recordStarts(page);
+  await enqueue(page, "Encore");
+  await enqueue(page, "Opening Song");
+  await waitUntilPlaying(page);
+  await expect.poll(async () => (await starts(page)).length).toBe(2);
+
+  await page.locator("#player-speed").fill("2");
+
+  await expect.poll(async () => (await starts(page)).length).toBe(3);
+  const [current, , rescheduled] = await starts(page);
+  const position = current.offset + (rescheduled.now - current.when);
+
+  expect(rescheduled.rate).toBe(2);
+  expect(rescheduled.offset).toBe(0);
+  expect(rescheduled.when).toBeGreaterThan(rescheduled.now);
+  expect(rescheduled.when).toBeCloseTo(rescheduled.now + (current.duration - position) / 2, 2);
 });
 
 test("at the end of a song the scheduled next one plays without a new start", async ({ page }) => {

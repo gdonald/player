@@ -7,7 +7,7 @@ use player_core::equalizer;
 use player_core::queue::Mode;
 use player_core::settings::{
     self, EQUALIZER, EQUALIZER_OPEN, EQUALIZER_PRESETS, LIST_MODE, LOOP_MODE, PLAYLIST_OPEN,
-    RESUME, SEARCH, THEME, VISUALIZER_OPEN, VOLUME,
+    RESUME, SEARCH, SPEED, THEME, VISUALIZER_OPEN, VOLUME,
 };
 use player_types::{SettingParams, SettingsResponse, wrap};
 
@@ -15,8 +15,9 @@ use crate::api;
 use crate::state::Ctx;
 use crate::{storage, theme};
 
-/// Where this browser kept each setting before settings moved to the server.
-/// A value found there is used and uploaded when the server has none.
+/// Where this browser kept each setting that existed before settings moved to
+/// the server. A value found there is used and uploaded when the server has
+/// none.
 const BROWSER_KEYS: [(&str, &str); 11] = [
     (EQUALIZER, "player.equalizer"),
     (EQUALIZER_PRESETS, "player.equalizer.presets"),
@@ -37,7 +38,7 @@ const SLIDER_SAVE_DELAY: Duration = Duration::from_millis(300);
 
 fn save_delay(name: &str) -> Duration {
     match name {
-        EQUALIZER | VOLUME => SLIDER_SAVE_DELAY,
+        EQUALIZER | VOLUME | SPEED => SLIDER_SAVE_DELAY,
         _ => Duration::ZERO,
     }
 }
@@ -108,10 +109,15 @@ fn start(ctx: Ctx, mut server: BTreeMap<String, String>) {
     let mut values = BTreeMap::new();
     let mut uploads = Vec::new();
 
-    for (name, browser_key) in BROWSER_KEYS {
+    for name in settings::ALL {
+        let browser_key = BROWSER_KEYS
+            .iter()
+            .find(|(setting, _)| *setting == name)
+            .map(|(_, browser_key)| *browser_key);
+
         let value = if let Some(saved) = server.get(name) {
             saved.clone()
-        } else if let Some(kept) = storage::get(browser_key) {
+        } else if let Some(kept) = browser_key.and_then(storage::get) {
             let kept = settings::normalize(name, &kept).unwrap_or_default();
             uploads.push((name, kept.clone()));
             kept

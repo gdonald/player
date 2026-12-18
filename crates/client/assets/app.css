@@ -238,6 +238,22 @@ body,
   height: 20px;
 }
 
+.player-speed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 200px;
+  margin-left: auto;
+}
+
+.player-transport .player-speed-reset {
+  width: 52px;
+}
+
+.player-speed-slider {
+  flex: 1;
+}
+
 .player-toggles {
   display: flex;
   align-items: center;
@@ -792,7 +808,13 @@ body,
   }
 
   .player-transport {
+    flex-wrap: wrap;
     justify-content: center;
+  }
+
+  .player-speed {
+    width: 100%;
+    margin: 6px 0 0;
   }
 
   .player-transport .winamp-button {

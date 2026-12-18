@@ -36,6 +36,25 @@ function volumeLevel(page: Page) {
   return page.evaluate(() => (window as unknown as { gains: GainNode[] }).gains[0].gain.value);
 }
 
+/// Keeps every buffer source the page makes. With one song queued, the last
+/// one is the song playing.
+async function captureSources(page: Page) {
+  await page.addInitScript(() => {
+    const create = AudioContext.prototype.createBufferSource;
+    AudioContext.prototype.createBufferSource = function () {
+      const node = create.call(this);
+      const keeper = window as unknown as { sources?: AudioBufferSourceNode[] };
+      (keeper.sources ??= []).push(node);
+      return node;
+    };
+  });
+  await page.reload();
+}
+
+function playbackRate(page: Page) {
+  return page.evaluate(() => (window as unknown as { sources: AudioBufferSourceNode[] }).sources.at(-1)!.playbackRate.value);
+}
+
 test("with nothing playing the controls are disabled", async ({ page }) => {
   await expect(page.locator("#player-title")).toHaveText("Nothing playing");
   await expect(page.locator("#player-play")).toBeDisabled();
@@ -273,6 +292,57 @@ test("the mute button mutes and unmutes", async ({ page }) => {
 
   await expect.poll(() => volumeLevel(page)).toBe(1);
   await expect(page.locator("#player-mute i")).toHaveClass("bi-volume-up-fill");
+});
+
+test("the speed slider sets the playback rate and is remembered", async ({ page }) => {
+  await captureSources(page);
+  await play(page, "Encore");
+  await waitUntilPlaying(page);
+
+  await page.locator("#player-speed").fill("1.5");
+
+  await expect.poll(() => playbackRate(page)).toBeCloseTo(1.5);
+  await expect(page.locator("#player-speed-reset")).toHaveText("1.50x");
+  await expect.poll(() => storedSetting("speed")).toBe("1.5");
+
+  await page.reload();
+  await expect(page.locator("#player-speed")).toHaveValue("1.5");
+  await expect(page.locator("#player-speed-reset")).toHaveText("1.50x");
+
+  await page.click("#player-play");
+  await waitUntilPlaying(page);
+
+  await expect.poll(() => playbackRate(page)).toBeCloseTo(1.5);
+});
+
+test("the speed button returns to normal speed", async ({ page }) => {
+  await captureSources(page);
+  await play(page, "Encore");
+  await waitUntilPlaying(page);
+  await page.locator("#player-speed").fill("0.75");
+  await expect.poll(() => storedSetting("speed")).toBe("0.75");
+
+  await page.click("#player-speed-reset");
+
+  await expect(page.locator("#player-speed")).toHaveValue("1");
+  await expect(page.locator("#player-speed-reset")).toHaveText("1.00x");
+  await expect.poll(() => playbackRate(page)).toBe(1);
+  await expect.poll(() => storedSetting("speed")).toBe("1");
+});
+
+test("the mouse wheel over the speed slider steps the speed", async ({ page }) => {
+  await page.locator("#player-speed").hover();
+
+  await page.mouse.wheel(0, 100);
+  await page.mouse.wheel(0, 100);
+
+  await expect(page.locator("#player-speed")).toHaveValue("0.9");
+  await expect.poll(() => storedSetting("speed")).toBe("0.9");
+
+  await page.mouse.wheel(0, -100);
+
+  await expect(page.locator("#player-speed")).toHaveValue("0.95");
+  await expect(page.locator("#player-speed-reset")).toHaveText("0.95x");
 });
 
 test("a title that fits stays still", async ({ page }) => {

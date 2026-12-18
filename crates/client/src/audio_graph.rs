@@ -2,7 +2,7 @@ use js_sys::Uint8Array;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use player_core::equalizer::{self, BANDS, FilterKind, PEAKING_Q, Settings};
-use player_core::{paths, spectrum};
+use player_core::{paths, playback, spectrum};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -131,7 +131,7 @@ struct Loaded {
 struct Sounding {
     source: AudioBufferSourceNode,
     /// The context time the song's first sample plays, or would have played
-    /// when the source started partway in.
+    /// at the current speed when the source started partway in.
     started_at: f64,
     /// The context time the song's last sample ends.
     ends_at: f64,
@@ -160,6 +160,8 @@ struct Inner {
     sounding: Option<Sounding>,
     /// Where the current song resumes from while it is not sounding.
     offset: f64,
+    /// The playback rate every source plays at. Pitch moves with it.
+    speed: f64,
     upcoming: Option<Upcoming>,
     plan: Option<Plan>,
     /// Counts song loads, so a slow load that was replaced is dropped.
@@ -182,10 +184,9 @@ impl Inner {
     /// Before a cued song has loaded, its length is unknown and the cued
     /// position stands.
     fn position(&self) -> f64 {
-        let position = self
-            .sounding
-            .as_ref()
-            .map_or(self.offset, |sounding| self.now() - sounding.started_at);
+        let position = self.sounding.as_ref().map_or(self.offset, |sounding| {
+            (self.now() - sounding.started_at) * self.speed
+        });
 
         self.current.as_ref().map_or(position, |loaded| {
             position.clamp(0.0, loaded.buffer.duration())
@@ -201,6 +202,7 @@ impl Inner {
             .create_buffer_source()
             .expect("an open audio context makes buffer sources");
         source.set_buffer(Some(buffer));
+        source.playback_rate().set_value(rate(self.speed));
         source
             .connect_with_audio_node(&self.graph.volume)
             .expect("a buffer source connects to the volume");
@@ -212,10 +214,12 @@ impl Inner {
             .start_with_when_and_grain_offset(when, offset)
             .expect("a new source starts");
 
+        let started_at = when - offset / self.speed;
+
         Sounding {
             source,
-            started_at: when - offset,
-            ends_at: when - offset + buffer.duration(),
+            started_at,
+            ends_at: started_at + buffer.duration() / self.speed,
         }
     }
 
@@ -257,6 +261,31 @@ impl Inner {
                 .expect("the upcoming song was just read")
                 .scheduled = Some(scheduled);
         }
+    }
+
+    /// Plays at `speed` from here on. The sounding song keeps its place, and
+    /// the next song is scheduled again for the current song's new end.
+    fn set_speed(&mut self, engine: Engine, speed: f64) {
+        let position = self.position();
+        let duration = self.duration();
+        let now = self.now();
+        self.speed = speed;
+
+        if let Some(sounding) = self.sounding.as_mut() {
+            sounding.source.playback_rate().set_value(rate(speed));
+            sounding.started_at = now - position / speed;
+            sounding.ends_at = sounding.started_at + duration / speed;
+        }
+
+        if let Some(scheduled) = self
+            .upcoming
+            .as_mut()
+            .and_then(|upcoming| upcoming.scheduled.take())
+        {
+            scheduled.silence();
+        }
+
+        self.schedule(engine);
     }
 
     /// Starts `mp3_id` from the beginning. A song already decoded as the
@@ -399,6 +428,14 @@ impl Inner {
     }
 }
 
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "a speed between half and double"
+)]
+fn rate(speed: f64) -> f32 {
+    speed as f32
+}
+
 /// Fetches and decodes a song. The browser trims the encoder delay and
 /// padding that LAME records, so decoded songs join without silence.
 async fn load(context: AudioContext, mp3_id: i64) -> Result<Loaded, ApiError> {
@@ -442,6 +479,7 @@ impl Engine {
                 current: None,
                 sounding: None,
                 offset: 0.0,
+                speed: playback::DEFAULT_SPEED,
                 upcoming: None,
                 plan: None,
                 generation: 0,
@@ -612,6 +650,10 @@ impl Engine {
 
     pub fn set_volume(self, level: f32) {
         self.with_inner(|inner| inner.graph.volume.gain().set_value(level));
+    }
+
+    pub fn set_speed(self, speed: f64) {
+        self.with_inner(|inner| inner.set_speed(self, speed));
     }
 
     /// Tells the engine which entry follows the current song, so it can

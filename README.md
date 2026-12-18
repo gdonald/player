@@ -44,6 +44,10 @@ Pick a theme from the menu at the right of the player's title bar, next to the l
 
 Each theme is one stylesheet in `crates/client/themes/`. To add one, copy `theme-default.css` to `theme-<name>.css`, edit it, and add its name and label to `THEMES` in `crates/core/src/theme.rs`.
 
+## Playback speed
+
+The slider at the right of the transport buttons sets the playback speed from 0.5x to 2x, and the button beside it shows the speed and returns it to 1.00x. Pitch changes with the speed. The speed is saved with your other player settings.
+
 ## Tests
 
 ```bash
