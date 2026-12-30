@@ -71,6 +71,11 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
+      # Writes to this throwaway database stop waiting for the runner's disk,
+      # which can take longer than the browser tests' five second limit.
+      - name: Turn off Postgres fsync
+        run: psql -c 'ALTER SYSTEM SET fsync = off' -c 'SELECT pg_reload_conf()'
+
       - name: Run the test suite
         run: ./test.sh
 

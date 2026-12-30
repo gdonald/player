@@ -1,6 +1,6 @@
 import { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { logIn, mp3Row, position, queueTitles, resetData, storedSetting, transport } from "./helpers";
+import { logIn, mp3Row, position, queueEntryId, queueTitles, resetData, storedSetting, transport } from "./helpers";
 
 test.beforeEach(async ({ request }) => {
   await resetData(request);
@@ -69,10 +69,9 @@ test("media keys with nothing queued do nothing", async ({ page }) => {
 });
 
 test("the play key starts a stopped queue", async ({ page }) => {
+  await queueEntryId("Encore");
   await captureMediaKeys(page);
   await logIn(page);
-  await play(page, "Encore");
-  await page.reload();
   await expect.poll(() => queueTitles(page)).toEqual(["Encore"]);
   await expect.poll(() => transport(page)).toBe("stopped");
 

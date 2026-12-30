@@ -2,12 +2,11 @@ import { expect, test } from "./fixtures";
 import {
   currentQueueRow,
   logIn,
-  mp3Id,
   mp3Row,
   position,
+  queueEntryId,
   resetData,
   songLength,
-  sql,
   storeSetting,
   storedSetting,
   transport,
@@ -20,13 +19,6 @@ test.beforeEach(async ({ request }) => {
 
 function storedResume() {
   return storedSetting("resume");
-}
-
-async function queueEntryId(title: string) {
-  await sql("INSERT INTO queued_mp3s (mp3_id, position) VALUES ($1, 1)", [await mp3Id(title)]);
-  const rows = await sql<{ id: number }>("SELECT id FROM queued_mp3s");
-
-  return rows[0].id;
 }
 
 test("after a reload the current song comes back paused where it was", async ({ page }) => {

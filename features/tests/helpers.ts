@@ -59,6 +59,14 @@ export async function mp3Id(title: string): Promise<number> {
   return Number(rows[0].id);
 }
 
+/// Queues a song on the server before the app opens, and returns its entry id.
+export async function queueEntryId(title: string) {
+  await sql("INSERT INTO queued_mp3s (mp3_id, position) VALUES ($1, 1)", [await mp3Id(title)]);
+  const rows = await sql<{ id: number }>("SELECT id FROM queued_mp3s");
+
+  return rows[0].id;
+}
+
 export async function createPlaylist(request: APIRequestContext, name: string, titles: string[]) {
   const ids = await Promise.all(titles.map(mp3Id));
   const response = await request.post("/api/playlists", {
