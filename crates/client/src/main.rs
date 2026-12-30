@@ -2,6 +2,10 @@
     clippy::too_many_lines,
     reason = "Leptos view! markup counts toward function length"
 )]
+#![allow(
+    clippy::doc_markdown,
+    reason = "Leptos generates component docs from property names without backticks"
+)]
 
 mod api;
 mod audio_graph;

@@ -43,9 +43,7 @@ impl Fft {
     /// Transforms in place. The inverse turns the exponent's sign and does
     /// not divide by the size.
     pub fn transform(&self, real: &mut [f32], imaginary: &mut [f32], inverse: bool) {
-        for index in 0..self.size {
-            let target = self.reversed[index];
-
+        for (index, &target) in self.reversed.iter().enumerate() {
             if target > index {
                 real.swap(index, target);
                 imaginary.swap(index, target);
