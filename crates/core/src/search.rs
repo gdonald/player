@@ -30,8 +30,8 @@ pub fn parse(query: &str) -> SearchQuery {
 
     SearchQuery {
         parts,
-        artist: artists.into_iter().next().map(|artist| clean(&artist)),
-        album: albums.into_iter().next().map(|album| clean(&album)),
+        artist: artists.into_iter().next(),
+        album: albums.into_iter().next(),
     }
 }
 
@@ -142,8 +142,11 @@ mod tests {
     }
 
     #[test]
-    fn filter_values_are_cleaned_but_keep_their_case() {
-        assert_eq!(parse("artist:\"AC/DC!\"").artist.as_deref(), Some("ACDC"));
+    fn filter_values_are_kept_as_typed() {
+        let query = parse("artist:\"AC/DC\" album:\"Déjà Vu & More!\"");
+
+        assert_eq!(query.artist.as_deref(), Some("AC/DC"));
+        assert_eq!(query.album.as_deref(), Some("Déjà Vu & More!"));
     }
 
     #[test]
@@ -166,6 +169,6 @@ mod tests {
 
     #[test]
     fn capture_spans_a_multibyte_first_character() {
-        assert_eq!(parse("artist:\"é\"").artist.as_deref(), Some(""));
+        assert_eq!(parse("artist:\"é\"").artist.as_deref(), Some("é"));
     }
 }

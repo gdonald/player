@@ -167,6 +167,35 @@ async fn search_filters_by_artist_and_album(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn search_filters_match_names_with_punctuation_and_accents(pool: PgPool) {
+    let mut app = library(pool).await;
+
+    insert_mp3(
+        app.pool(),
+        Mp3Seed {
+            artist: "AC/DC",
+            album: "Déjà Vu & More!",
+            title: "Hells Bells",
+            ..Mp3Seed::default()
+        },
+    )
+    .await;
+
+    assert_eq!(
+        listed(&mut app, "/api/mp3s/search?q=artist:%22AC/DC%22").await,
+        vec!["Hells Bells"]
+    );
+    assert_eq!(
+        listed(
+            &mut app,
+            "/api/mp3s/search?q=album:%22D%C3%A9j%C3%A0%20Vu%20%26%20More!%22"
+        )
+        .await,
+        vec!["Hells Bells"]
+    );
+}
+
+#[sqlx::test]
 async fn empty_search_lists_everything_in_the_requested_order(pool: PgPool) {
     let mut app = library(pool).await;
 
