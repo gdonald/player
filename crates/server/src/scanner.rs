@@ -289,9 +289,8 @@ async fn scan_file(pool: &PgPool, source_id: i64, file: &Path) -> anyhow::Result
 fn skip_duplicate(written: sqlx::Result<()>, filepath: &str) -> sqlx::Result<()> {
     match written {
         Err(error) if is_unique_violation(&error) => {
-            tracing::warn!(
-                "skipping {filepath}: same artist, album, title, and length as another file"
-            );
+            let reason = "same artist, album, title, and length as another file";
+            tracing::warn!("skipping {filepath}: {reason}");
             Ok(())
         }
         other => other,
